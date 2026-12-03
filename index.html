@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECRL Schedule Planner</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#13201d;--mute:#5b6b66;--line:#d8e1de;--acc:#0b7a67;--soft:#e3f2ee;--warn:#fff3d6}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#17211f;--ink:#e8f1ee;--mute:#9bb0aa;--line:#2b3a36;--acc:#3cc7aa;--soft:#16332c;--warn:#3a2f12}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:16px}
+main{max-width:640px;margin:auto}
+h1{margin:0;font-size:1.5rem}h2{font-size:1rem;margin:0 0 10px}
+.sub,.mute{color:var(--mute);font-size:.85rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:.8rem;color:var(--mute)}
+input,select,button,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px}
+button{cursor:pointer;background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+button.ghost{background:var(--soft);color:var(--ink)}
+.full{grid-column:1/-1}
+.big{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}
+.big div{background:var(--soft);border-radius:10px;padding:8px}
+.big b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.note{background:var(--warn);border-radius:8px;padding:8px 10px;font-size:.85rem;margin-top:10px}
+ol{list-style:none;padding:0;margin:12px 0 0}
+li{display:flex;gap:10px;border-left:3px solid var(--acc);padding:4px 0 4px 12px}
+li time{width:92px;flex:none;font-variant-numeric:tabular-nums}
+li.end{font-weight:700}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<h1>ECRL Schedule Planner</h1>
+<div class="sub">Gombak ⇄ Kota Bharu · 16 stesen · operasi 12 Dis 2026 · bukan aplikasi rasmi</div>
+
+<section>
+<div class="grid">
+<label>Dari<select id="from"></select></label>
+<label>Ke<select id="to"></select></label>
+<button class="ghost full" id="swap" type="button">⇅ Tukar arah</button>
+<label>Tarikh<input type="date" id="date" min="2026-12-12" value="2026-12-12"></label>
+<label>Perkhidmatan<select id="svc"><option value="T">Transit</option><option value="E">Ekspres</option></select></label>
+<label>Rancang ikut<select id="mode"><option value="dep">Masa bertolak</option><option value="arr">Mesti tiba sebelum</option></select></label>
+<label>Masa<input type="time" id="time" value="08:00"></label>
+</div>
+</section>
+
+<section>
+<h2>Anggaran perjalanan</h2>
+<div id="out"></div>
+</section>
+
+<section>
+<h2>Penumpang &amp; tambang</h2>
+<div class="grid">
+<label>Dewasa<input type="number" id="pA" min="0" value="1"></label>
+<label>Kanak-kanak 2–12<input type="number" id="pC" min="0" value="0"></label>
+<label>Pelajar 13–24<input type="number" id="pS" min="0" value="0"></label>
+<label>Warga emas / OKU / pesara<input type="number" id="pW" min="0" value="0"></label>
+<label class="full">Jenis tiket<select id="trip"><option value="1">Sehala</option><option value="2">Pergi balik</option></select></label>
+</div>
+<div id="fare"></div>
+</section>
+
+<section>
+<h2>Jadual saya</h2>
+<div class="mute">Waktu bertolak rasmi belum dijumpai. Bila tiket dibuka (5 Dis), masukkan waktu dari ecrl.com.my di sini. Disimpan dalam pelayar ini sahaja.</div>
+<div class="grid" style="margin-top:10px">
+<label>Bertolak dari<select id="tEnd"><option value="G">Gombak</option><option value="K">Kota Bharu</option></select></label>
+<label>Perkhidmatan<select id="tSvc"><option value="T">Transit</option><option value="E">Ekspres</option></select></label>
+<label>Hari<select id="tDay"><option value="all">Setiap hari</option><option value="wk">Isnin–Khamis</option><option value="we">Jumaat–Ahad</option></select></label>
+<label>Waktu bertolak<input type="time" id="tTime"></label>
+<button class="full" id="add" type="button">Tambah tren</button>
+</div>
+<div id="list"></div>
+</section>
+
+<section class="mute">
+<b>Asas pengiraan</b><br>
+Masa dari Gombak yang diumumkan: KotaSAS 2j 5m (Transit) / 1j 27m (Ekspres); Kuala Terengganu 3j 51m / 2j 54m; Kota Bharu sehingga 5j / sekitar 4j. Stesen lain dianggar mengikut jarak. Arah balik diandaikan sama.<br>
+Tambang ialah harga permulaan kelas Ekonomi (tambang dinamik). Diskaun pelancaran 30%: 12 Dis 2026 – 12 Jan 2027, tidak boleh digabung dengan konsesi; kelayakan sahkan semasa tempahan. Konsesi warga emas: warganegara 60 tahun ke atas.<br>
+Sumber (disemak 3 Dis 2026): <a href="https://www.malaymail.com/news/malaysia/2026/10/19/ecrl-fares-start-at-rm60-for-gombak-kuantan-route-rm125-one-way-to-kota-bharu/239684">Malay Mail</a>, <a href="https://www.dagangnews.com/article/terkini/jualan-tiket-ecrl-dibuka-5-disember-tawar-diskaun-30-sepanjang-bulan-pertama-operasi-78721">DagangNews</a>, <a href="https://pantaibyrail.com/tickets/">Pantai by Rail</a> (tidak rasmi; jarak &amp; tambang semua stesen).
+</section>
+</main>
+<script>
+// [nama, km dari Gombak, tambang Transit, tambang Ekspres]
+const S=[["Gombak",0,0,0],["Bentong",40,24],["Temerloh",91,35],["Maran",127,42],["Paya Besar",186,55],["KotaSAS (Kuantan)",209,60,68],["Kuantan Port City",222,62],["Cherating",246,67],["Chukai",256,69],["Kemasik",285,75],["Dungun",317,82],["Kuala Terengganu",378,95,110],["Bandar Permaisuri",436,107],["Jerteh",473,114],["Pasir Puteh",490,118],["Kota Bharu",523,125,147]];
+const A={T:[[0,0],[209,125],[378,231],[523,300]],E:[[0,0],[209,87],[378,174],[523,240]]};
+const $=id=>document.getElementById(id);
+const isE=i=>S[i][3]!==undefined;
+function mins(i,s){const k=S[i][1],a=A[s];for(let j=1;j<a.length;j++)if(k<=a[j][0]){const[p,q]=[a[j-1],a[j]];return Math.round(p[1]+(k-p[0])/(q[0]-p[0])*(q[1]-p[1]))}}
+const hm=t=>{const d=Math.floor(t/1440);t=((t%1440)+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")+(d>0?" (+1)":d<0?" (−1)":"")};
+const dur=m=>Math.floor(m/60)+"j "+(m%60)+"m";
+const toM=v=>{const[h,m]=v.split(":").map(Number);return h*60+m};
+const weekend=d=>[0,5,6].includes(new Date(d+"T00:00:00").getDay());
+let trains=[];
+try{const x=JSON.parse(localStorage.getItem("ecrl-trains"));if(Array.isArray(x))trains=x}catch(e){}
+const save=()=>{try{localStorage.setItem("ecrl-trains",JSON.stringify(trains))}catch(e){}};
+
+S.forEach((s,i)=>{$("from").add(new Option(s[0],i));$("to").add(new Option(s[0],i))});
+$("to").value=15;
+
+function render(){
+ const f=+$("from").value,t=+$("to").value,d=$("date").value;
+ const canE=isE(f)&&isE(t);
+ $("svc").options[1].disabled=!canE;
+ if(!canE)$("svc").value="T";
+ const s=$("svc").value,out=$("out");
+ if(f===t){out.textContent="Pilih dua stesen yang berbeza.";$("fare").textContent="";return}
+ if(!d||d<"2026-12-12"){out.textContent="Pilih tarikh 12 Dis 2026 atau selepasnya.";$("fare").textContent="";return}
+ const south=f>t,end=south?"K":"G",origin=south?15:0;
+ const offset=i=>Math.abs(mins(i,s)-mins(origin,s));
+ const length=offset(t)-offset(f),arr=$("mode").value==="arr";
+ const input=$("time").value?toM($("time").value):null;
+ let html="",start=null,found="";
+ const mine=trains.filter(x=>x.end===end&&x.svc===s&&(x.day==="all"||(x.day==="we")===weekend(d))).map(x=>toM(x.time)+offset(f)).sort((a,b)=>a-b);
+ if(input!==null){
+  if(mine.length){
+   const ok=arr?mine.filter(m=>m+length<=input):mine.filter(m=>m>=input);
+   if(ok.length){start=arr?ok[ok.length-1]:ok[0];found="Tren dari jadual anda. Waktu di stesen pertengahan ialah anggaran."}
+   else found="Tiada tren dalam jadual anda yang sepadan pada hari ini."
+  }else{start=arr?input-length:input;found="Ini kiraan daripada masa yang anda pilih, bukan jadual tren sebenar."}
+ }else found="Masukkan masa.";
+ if(start!==null){
+  html=`<div class="big"><div>Bertolak<b>${hm(start)}</b></div><div>Tempoh<b>${dur(length)}</b></div><div>Tiba<b>${hm(start+length)}</b></div></div>`;
+ }
+ html+=`<div class="note">${found}</div><div class="mute" style="margin-top:8px">${Math.abs(S[t][1]-S[f][1])} km · ${s==="E"?"Ekspres":"Transit"} · ${weekend(d)?"Jumaat–Ahad: 8":"Isnin–Khamis: 6"} perjalanan setiap arah (Ekspres + Transit)</div>`;
+ if(start!==null){
+  const step=south?-1:1;html+="<ol>";
+  for(let i=f;;i+=step){
+   if(s==="T"||isE(i))html+=`<li class="${i===f||i===t?"end":""}"><time>${hm(start+offset(i)-offset(f))}</time><span>${S[i][0]}</span></li>`;
+   if(i===t)break}
+  html+="</ol>";
+ }
+ out.innerHTML=html;
+ fare(f,t,s,d);
+}
+
+function fare(f,t,s,d){
+ const el=$("fare");
+ if(f!==0&&t!==0){el.innerHTML='<div class="note">Tambang antara dua stesen ini belum dijumpai. Hanya tambang dari/ke Gombak diketahui. Semak ecrl.com.my.</div>';return}
+ const base=S[f===0?t:f][s==="E"?3:2],promo=d<="2027-01-12";
+ const n=id=>Math.max(0,Math.floor(+$(id).value||0)),legs=+$("trip").value;
+ const rows=[["Dewasa",n("pA"),promo?.7:1],["Kanak-kanak",n("pC"),.5],["Pelajar",n("pS"),.6],["Warga emas / OKU / pesara",n("pW"),.5]];
+ let total=0,h="<table style='margin-top:10px'><tr><th>Penumpang</th><th>Seorang sehala</th><th>Jumlah</th></tr>";
+ rows.forEach(([name,q,m])=>{if(!q)return;const each=base*m,sum=each*q*legs;total+=sum;h+=`<tr><td>${name} × ${q}</td><td>RM${each.toFixed(2)}</td><td>RM${sum.toFixed(2)}</td></tr>`});
+ h+=`<tr><th colspan="2">Anggaran dari</th><th>RM${total.toFixed(2)}</th></tr></table>`;
+ if(legs===2&&promo)h+='<div class="mute">Pergi balik dikira pada tarikh yang sama kadarnya.</div>';
+ el.innerHTML=h;
+}
+
+function list(){
+ const el=$("list");el.textContent="";
+ if(!trains.length)return;
+ const tb=document.createElement("table");
+ trains.sort((a,b)=>a.end.localeCompare(b.end)||a.time.localeCompare(b.time));
+ trains.forEach((x,i)=>{const r=tb.insertRow();
+  [String(x.time),x.end==="G"?"Gombak":"Kota Bharu",x.svc==="E"?"Ekspres":"Transit",{all:"Harian",wk:"Isn–Kha",we:"Jum–Ahd"}[x.day]].forEach(v=>r.insertCell().textContent=v||"");
+  const b=document.createElement("button");b.className="ghost";b.textContent="✕";b.setAttribute("aria-label","Padam tren");b.onclick=()=>{trains.splice(i,1);save();list();render()};r.insertCell().append(b)});
+ el.append(tb);
+}
+
+$("add").onclick=()=>{const time=$("tTime").value;if(!time){$("tTime").focus();return}trains.push({end:$("tEnd").value,svc:$("tSvc").value,day:$("tDay").value,time});save();list();render()};
+$("swap").onclick=()=>{const a=$("from").value;$("from").value=$("to").value;$("to").value=a;render()};
+["from","to","date","svc","mode","time","pA","pC","pS","pW","trip"].forEach(id=>$(id).addEventListener("input",render));
+list();render();
+</script>
+</body>
+</html>
